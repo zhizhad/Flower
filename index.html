@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Это тебе</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const N = 72, chars = ':-=+*oxe#%&@';
+let W, H, cell, start = null;
+
+function resize() {
+  const d = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  c.width = W * d; c.height = H * d;
+  g.setTransform(d, 0, 0, d, 0, 0);
+  cell = Math.min(W, H * 0.8) / N;
+}
+addEventListener('resize', resize);
+addEventListener('click', () => start = null); // нажатие — распустить заново
+resize();
+
+function frame(t) {
+  if (start === null) start = t;
+  const time = (t - start) / 1000;
+  const k = Math.min(time / 6, 1), bloom = k * k * (3 - 2 * k);
+  const turn = time * 0.6, tilt = 0.95;
+  const cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+  const depth = new Float32Array(N * N).fill(-9), light = new Float32Array(N * N);
+
+  for (let th = -2 * Math.PI; th < 15 * Math.PI; th += 0.035) {
+    const phi = Math.PI / 2 * Math.exp(-th / (8 * Math.PI)) * (0.3 + 0.7 * bloom);
+    const sp = Math.sin(phi), cp = Math.cos(phi);
+    let m = (3.6 * th) % (2 * Math.PI);
+    if (m < 0) m += 2 * Math.PI;
+    const q = 1.25 * (1 - m / Math.PI) ** 2 - 0.25;
+    const petal = 1 - 0.5 * q * q;
+    const ca = Math.cos(th + turn), sa = Math.sin(th + turn);
+
+    for (let x = 0.04; x <= 1; x += 0.016) {
+      const y = 1.95653 * x * x * (1.27689 * x - 1) ** 2 * sp;
+      const r = petal * (x * sp + y * cp);
+      const h = petal * (x * cp - y * sp) - 0.35;
+      const px = r * ca, pz = r * sa;
+      const up = h * cosT - pz * sinT;   // наклон к зрителю
+      const near = h * sinT + pz * cosT;
+      const col = Math.round(N / 2 + px * N * 0.46);
+      const row = Math.round(N / 2 - up * N * 0.46);
+      if (col < 0 || col >= N || row < 0 || row >= N) continue;
+      const i = row * N + col;
+      if (near > depth[i]) {
+        depth[i] = near;
+        light[i] = Math.max(0, Math.min(1, 0.05 + 0.75 * x ** 3 + 0.3 * near + 0.2 * petal * x));
+      }
+    }
+  }
+
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, W, H);
+  g.font = 'bold ' + cell * 1.35 + 'px monospace';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const left = (W - cell * N) / 2, top = (H - cell * N) / 2;
+  for (let i = 0; i < N * N; i++) {
+    if (depth[i] === -9) continue;
+    const l = light[i];
+    g.fillStyle = 'hsl(335,75%,' + (32 + l * 58) + '%)';
+    g.fillText(chars[Math.round(l * (chars.length - 1))],
+      left + (i % N + 0.5) * cell, top + (Math.floor(i / N) + 0.5) * cell);
+  }
+
+  g.globalAlpha = Math.max(0, Math.min(1, time - 5));
+  g.fillStyle = '#ffd6e8';
+  g.font = '26px Georgia, serif';
+  g.fillText('Это тебе 🌸', W / 2, H * 0.88);
+  g.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
